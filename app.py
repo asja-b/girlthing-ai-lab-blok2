@@ -22,16 +22,16 @@ MAX_QUESTION_CHARS = 500   # najduže dozvoljeno pitanje (zaštita od zloupotreb
 MAX_QUESTIONS = 20         # najviše pitanja po razgovoru (kontrola troškova)
 
 # ---------------------------------------------------------------- stranica
-st.set_page_config(page_title="Studentski asistent", page_icon="🎓")
-st.title("🎓 Studentski asistent")
+st.set_page_config(page_title="Studentska pomoć", page_icon="📚")
+st.title("📚 Studentska pomoć")
 
 with st.sidebar:
-    st.header("O asistentu")
+    st.header("Šta znam")
     st.write(
-        "Odgovaram na pitanja o CV-u, razgovoru za posao, GitHub i LinkedIn profilu, "
-        "učenju programiranja, stipendijama i programu GirlTHing AI Lab."
+        "Pomažem oko CV-a, razgovora za posao, GitHub i LinkedIn profila, "
+        "učenja programiranja i stipendija."
     )
-    st.caption("Odgovori su samo iz naše baze znanja. Ispod svakog odgovora su izvori.")
+    st.caption("Odgovaram samo iz svoje baze znanja. Izvori stoje ispod svakog odgovora.")
     if st.button("🔄 Novi razgovor"):
         st.session_state.messages = []
         st.rerun()
@@ -56,6 +56,21 @@ def get_index():
 client = get_client()
 index = get_index()
 
+REWRITE_INSTRUKCIJE = """Dobijaš historiju razgovora i posljednje pitanje korisnice.
+Pretvori to posljednje pitanje u SAMOSTALNO pitanje, koje se razumije bez historije.
+Vrati SAMO preformulisano pitanje, bez objašnjenja i bez navodnika.
+Ako je pitanje već samostalno, vrati ga nepromijenjeno."""
+
+
+def rewrite_question(history, question):
+    razgovor = "\n".join(f"{m['role']}: {m['content']}" for m in history)
+    r = client.responses.create(
+        model=rag.CHAT_MODEL,
+        instructions=REWRITE_INSTRUKCIJE,
+        input=f"RAZGOVOR:\n{razgovor}\n\nPOSLJEDNJE PITANJE: {question}",
+    )
+    return r.output_text.strip()
+
 # ---------------------------------------------------------------- historija razgovora
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -69,6 +84,15 @@ for m in st.session_state.messages:
 # ---------------------------------------------------------------- novo pitanje
 question = st.chat_input("Pitaj nešto...")
 
+st.caption("Primjeri pitanja:")
+c1, c2, c3 = st.columns(3)
+if c1.button("Pisanje CV-a"):
+    question = "Koliko dug treba biti CV?"
+if c2.button("Intervju"):
+    question = "Šta je STAR metoda?"
+if c3.button("Stipendije"):
+    question = "Kada se otvaraju prijave za stipendije?"
+
 if question:
     broj_pitanja = sum(m["role"] == "user" for m in st.session_state.messages)
     if len(question) > MAX_QUESTION_CHARS:
@@ -80,9 +104,12 @@ if question:
             st.markdown(question)
 
         history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages]
+
+        search_query = rewrite_question(history, question) if history else None
         with st.chat_message("assistant"):
             try:
-                stream, sources = rag.answer(client, index, question, history=history, stream=True)
+                stream, sources = rag.answer(client, index, question, history=history,
+                                             stream=True, search_query=search_query)
                 odgovor = st.write_stream(stream)
             except Exception as e:
                 st.error(f"Greška pri komunikaciji s modelom: {e}")
