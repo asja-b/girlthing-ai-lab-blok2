@@ -94,9 +94,19 @@ with st.sidebar:
         st.rerun()
 
 # ---------------------------------------------------------------- klijent i indeks
+# Lokalno kljuc dolazi iz .env, a na Streamlit Cloudu iz Secrets.
 load_dotenv(ROOT / ".env")
 if not os.getenv("OPENAI_API_KEY"):
-    st.error("Nedostaje OPENAI_API_KEY. Napravi datoteku .env pored ove skripte i upiši ključ.")
+    try:
+        os.environ["OPENAI_API_KEY"] = st.secrets["OPENAI_API_KEY"]
+    except Exception:
+        pass
+
+if not os.getenv("OPENAI_API_KEY"):
+    st.error(
+        "Nedostaje OPENAI_API_KEY. Lokalno ga upiši u datoteku .env pored ove skripte, "
+        "a na Streamlit Cloudu u Advanced settings pod Secrets."
+    )
     st.stop()
 
 
